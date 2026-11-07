@@ -180,7 +180,9 @@ function parseSms(text, from = '') {
 
   const hay = (from + ' ' + raw).toLowerCase();
   // a card's digits ("4001") beat the bank's word ("sab"): two cards of one bank are told apart by number
-  const src = S.sources.find(s => s.key.split('|').some(k => /^\d{3,}$/.test(k.trim()) && hay.includes(k.trim())))
+  // the bank may mask more of the number ("***001" for 4001): masked digits match the end of a card's key
+  const masked = [...hay.matchAll(/\*+\s*(\d{3,})/g)].map(x => x[1]);
+  const src = S.sources.find(s => s.key.split('|').some(k => /^\d{3,}$/.test(k.trim()) && (hay.includes(k.trim()) || masked.some(d => k.trim().endsWith(d)))))
     || S.sources.find(s => s.key.split('|').some(k => k.trim() && hay.includes(k.trim().toLowerCase())));
   if (!src && S.onlyKnown) return null;
   const rule = S.rules.find(r => r.key.split('|').some(k => k.trim() && hay.includes(k.trim().toLowerCase())));
