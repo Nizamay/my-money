@@ -39,13 +39,14 @@ const toSavings = () => S.sav.reduce((s, f) => s + f.ops.filter(o => o.amount > 
 function renderCash() {
   const got = cashIn(), sav = toSavings(), fam = toFamily(), me = spentMe();
   const db = debitBalance(), owed = S.loans.filter(l => !l.back).reduce((s, l) => s + l.amount, 0);
+  const calc = got - sav - fam - me - lent() + returned(), onHand = Math.max(0, calc + (S.cashAdj || 0));
   const salDate = cashStart().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
   const per = S.cashPer || 'salary';
   $('c-top').innerHTML = `<div class="seg" id="c-per" style="margin-bottom:8px">${[['salary', 'С зарплаты'], ['month', 'Месяц'], ['3m', '3 мес'], ['all', 'Всё']]
       .map(([k, l]) => `<button data-per="${k}" class="${k === per ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div class="mut">${per === 'all' ? 'За всё время' : 'С ' + salDate} · ${cashPerLabel()}</div>
     <div class="mut">Снятий за период: ${S.tx.filter(t => t.kind === 'cash' && sinceStart(t)).length}</div>
-    <div class="row"><span>💵 <b>Кэш на руках</b><div class="m">снято ${fmt(got)} — осталось распределить</div></span><b>${fmt(Math.max(0, got - sav - fam - me - lent() + returned()))}</b></div>
+    <div class="row"><span>💵 <b>Кэш на руках</b><div class="m">снято ${fmt(got)} — осталось распределить${S.cashAdj ? ' · поправлено вами ' + (S.cashAdj > 0 ? '+' : '−') + fmt(Math.abs(S.cashAdj)) : ''}</div></span><span><b>${fmt(onHand)}</b> <button class="del" style="color:var(--acc);font-size:13px" id="c-hand">✎</button></span></div>
     <div class="row"><span>🏦 В накопления</span><span>${fmt(sav)}</span></div>
     <div class="row"><span>👨‍👩‍👧 Семье</span><span>${fmt(fam)}</span></div>
     <div class="row"><span>🧍 Потратил сам</span><span>${fmt(me)}</span></div>
@@ -191,6 +192,14 @@ $('v-loans').onclick = $('c-top').onclick = e => {
     if (a === null) return;
     const v = parseFloat(a.replace(',', '.').replace(/[^\d.-]/g, ''));
     S.debitAnchor = isFinite(v) && a.trim() ? { v, date: new Date().toISOString() } : null; save(); renderCash(); return;
+  }
+  if (e.target.id === 'c-hand') {   // the user counts the cash: the difference is kept as a correction, later withdrawals and spending still move it
+    const a = prompt('Сколько кэша на руках сейчас (SAR)? Пусто — считать без поправки');
+    if (a === null) return;
+    const v = parseFloat(a.replace(',', '.').replace(/[^\d.-]/g, ''));
+    const calc = cashIn() - toSavings() - toFamily() - spentMe() - lent() + returned();
+    if (isFinite(v) && a.trim()) S.cashAdj = Math.round((v - calc) * 100) / 100; else delete S.cashAdj;
+    save(); renderCash(); return;
   }
   if (e.target.dataset.per) { S.cashPer = e.target.dataset.per; save(); renderCash(); return; }
   if (e.target.id === 'c-wd') {   // a withdrawal the bank sent no SMS about
